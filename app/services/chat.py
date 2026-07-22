@@ -141,7 +141,7 @@ Context:
                 *chat_history,
                 HumanMessage(content=content)
             ]
-            
+
             # 3. Stream from LLM directly
             if self.rag_pipeline.llm:
                 async for chunk in self.rag_pipeline.llm.astream(messages):
