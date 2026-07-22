@@ -6,6 +6,7 @@ user questions and AI responses, along with citation metadata.
 """
 
 import uuid
+import json
 from datetime import datetime, timezone
 
 from sqlalchemy import String, DateTime, Text, ForeignKey
@@ -97,3 +98,13 @@ class Message(Base):
 
     # Relationship back to conversation
     conversation: Mapped["Conversation"] = relationship(back_populates="messages")
+
+    @property
+    def citations(self) -> list[dict] | None:
+        """Expose stored citation JSON in the shape returned by the API."""
+        if not self.citations_json:
+            return None
+        try:
+            return json.loads(self.citations_json)
+        except json.JSONDecodeError:
+            return None

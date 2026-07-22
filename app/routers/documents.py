@@ -3,7 +3,6 @@ Documents router — handle file uploads, listing, and deletion.
 """
 
 import uuid
-from typing import List
 
 from fastapi import APIRouter, Depends, UploadFile, File, BackgroundTasks, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -47,6 +46,9 @@ async def upload_document(
             file_type=ext,
             file_size=file_size
         )
+        # The background task uses a separate session, so make the parent row
+        # visible before it inserts document chunks.
+        await db.commit()
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
         

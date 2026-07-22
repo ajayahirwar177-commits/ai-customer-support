@@ -3,6 +3,7 @@ Embedding interfaces for dense vector generation.
 """
 
 from abc import ABC, abstractmethod
+import logging
 from typing import List
 
 from fastembed import TextEmbedding
@@ -10,6 +11,7 @@ from fastembed import TextEmbedding
 from app.core.config import get_settings
 
 settings = get_settings()
+logger = logging.getLogger(__name__)
 
 class EmbeddingInterface(ABC):
     """Abstract interface for embeddings generation."""
@@ -47,8 +49,12 @@ class MockEmbedding(EmbeddingInterface):
 
 
 def get_embedding_service() -> EmbeddingInterface:
-    """Factory to get the appropriate embedding service."""
-    # If real API key is configured, we use real embeddings
-    if settings.has_groq_key:
+    """Factory that keeps local development usable if model download fails."""
+    if not settings.use_local_embeddings:
+        return MockEmbedding()
+
+    try:
         return FastEmbedDenseEmbedding()
-    return MockEmbedding()
+    except Exception as exc:
+        logger.warning("Falling back to deterministic embeddings: %s", exc)
+        return MockEmbedding()

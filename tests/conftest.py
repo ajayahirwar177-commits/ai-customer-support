@@ -2,8 +2,21 @@
 Shared test fixtures for all tests.
 """
 
+import os
 import uuid
 from typing import AsyncGenerator, Dict
+
+
+def _use_host_services_for_tests() -> None:
+    """Use Docker's published service ports when tests run on the host."""
+    os.environ["DATABASE_URL"] = (
+        "postgresql+asyncpg://assistant_user:assistant_password@localhost:5432/assistant_db"
+    )
+    os.environ["REDIS_URL"] = "redis://localhost:6379/0"
+    os.environ["QDRANT_URL"] = "http://localhost:6333"
+
+
+_use_host_services_for_tests()
 
 import pytest
 import pytest_asyncio

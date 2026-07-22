@@ -3,6 +3,7 @@ Qdrant vector store service for hybrid search (dense + sparse).
 """
 
 import uuid
+import logging
 from typing import List, Dict, Any
 
 from qdrant_client import QdrantClient, models
@@ -17,6 +18,7 @@ from app.core.config import get_settings
 from app.services.embedding import get_embedding_service
 
 settings = get_settings()
+logger = logging.getLogger(__name__)
 
 class VectorStoreService:
     """Service to interact with Qdrant for hybrid search."""
@@ -29,9 +31,12 @@ class VectorStoreService:
         
         # Initialize sparse embedding model
         self.sparse_model = None
-        if SparseTextEmbedding is not None:
-            # BM25-based sparse model supported by Qdrant natively
-            self.sparse_model = SparseTextEmbedding(model_name="Qdrant/bm25")
+        if SparseTextEmbedding is not None and settings.use_local_embeddings:
+            try:
+                # BM25-based sparse model supported by Qdrant natively
+                self.sparse_model = SparseTextEmbedding(model_name="Qdrant/bm25")
+            except Exception as exc:
+                logger.warning("Sparse embeddings unavailable; using dense search: %s", exc)
 
     def ensure_collection(self):
         """Ensure the collection exists with dense and sparse vector configurations."""

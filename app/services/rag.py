@@ -5,13 +5,12 @@ This service defines a state graph for answering questions based on
 retrieved context from the vector store.
 """
 
-import os
 from typing import List, Dict, Any, AsyncGenerator
 from typing_extensions import TypedDict
 
-from langchain_core.messages import BaseMessage, HumanMessage, AIMessage, SystemMessage
+from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
-from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.runnables import RunnableConfig
 from langgraph.graph import StateGraph, START, END
 
 from app.core.config import get_settings
@@ -33,20 +32,9 @@ class RagPipeline:
     def __init__(self, vector_store: VectorStoreService):
         self.vector_store = vector_store
         
-        # Determine whether to use mock or real LLM based on environment
-        # Real implementation uses ChatOpenAI
-        if settings.groq_api_key == "mock":
-            # For testing without an API key, we could use a mock class, but LangChain
-            # doesn't have a simple async FakeListChatModel that streams easily.
-            # We will use ChatOpenAI and handle errors, or provide a custom fallback.
-            self.llm = ChatOpenAI(
-                model=settings.groq_model,
-                api_key="mock",
-                base_url="https://api.groq.com/openai/v1",
-                temperature=0.0,
-                streaming=True
-            )
-        else:
+        # An absent key is a supported local-development mode, not a reason to
+        # construct a client that will fail on the first chat request.
+        if settings.has_groq_key:
             self.llm = ChatOpenAI(
                 model=settings.groq_model,
                 api_key=settings.groq_api_key,
@@ -54,6 +42,8 @@ class RagPipeline:
                 temperature=0.0,
                 streaming=True
             )
+        else:
+            self.llm = None
             
         self.graph = self._build_graph()
         
@@ -95,7 +85,7 @@ class RagPipeline:
             
         return {"context_docs": results, "citations": citations}
 
-    async def generate_node(self, state: RagState) -> Dict[str, Any]:
+    async def generate_node(self, state: RagState, config: RunnableConfig) -> Dict[str, Any]:
         """Node that generates the final answer based on context."""
         question = state["question"]
         context_docs = state["context_docs"]
@@ -125,11 +115,11 @@ Context:
             HumanMessage(content=question)
         ]
         
-        # If API key is mock, return a mock response
-        if settings.groq_api_key == "mock":
+        # If no API key is configured, keep local development fully usable.
+        if not settings.has_groq_key:
             return {"answer": "This is a mock answer based on the context."}
             
-        response = await self.llm.ainvoke(messages)
+        response = await self.llm.ainvoke(messages, config=config)
         
         return {"answer": str(response.content)}
 

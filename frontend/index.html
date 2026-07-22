@@ -4,66 +4,78 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Enterprise AI Knowledge Assistant</title>
-    <meta name="description" content="AI Assistant for enterprise document intelligence and retrieval augmented generation.">
-    
-    <!-- Modern Typography -->
+    <meta name="description" content="AI-powered document intelligence and retrieval augmented generation assistant for enterprises.">
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    
+
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-    <!-- Authentication Overlay -->
+
+    <!-- ─── Authentication Overlay ─────────────────────────────────── -->
     <div id="auth-overlay" class="overlay">
         <div class="glass-panel auth-panel">
-            <h2>Welcome Back</h2>
-            <p>Sign in to access your AI Knowledge Assistant</p>
-            
+            <div class="logo">🧠</div>
+            <h1>Knowledge Assistant</h1>
+            <p>Enterprise AI powered by Groq &amp; RAG</p>
+
             <div class="tabs">
-                <button class="tab-btn active" onclick="switchAuthTab('login')">Login</button>
-                <button class="tab-btn" onclick="switchAuthTab('register')">Register</button>
+                <button id="tab-login"    class="tab-btn active" onclick="switchAuthTab('login')">Login</button>
+                <button id="tab-register" class="tab-btn"        onclick="switchAuthTab('register')">Register</button>
             </div>
 
-            <form id="auth-form" onsubmit="handleAuth(event)">
-                <input type="email" id="email" placeholder="Email Address" required>
-                <input type="password" id="password" placeholder="Password" required>
+            <form id="auth-form" onsubmit="handleAuth(event)" autocomplete="on">
+                <div class="input-group">
+                    <label for="email">Email</label>
+                    <input type="email" id="email" name="email" placeholder="you@company.com" required autocomplete="email">
+                </div>
+                <div class="input-group">
+                    <label for="password">Password</label>
+                    <input type="password" id="password" name="password" placeholder="••••••••" required autocomplete="current-password">
+                </div>
                 <button type="submit" class="primary-btn" id="auth-submit-btn">Login</button>
-                <div id="auth-error" class="error-msg"></div>
+                <p id="auth-error" class="error-msg" role="alert"></p>
             </form>
         </div>
     </div>
 
-    <!-- Main Application Layout -->
+    <!-- ─── Main App Layout ─────────────────────────────────────────── -->
     <div id="app-container" class="hidden">
-        
+
         <!-- Sidebar -->
         <aside class="sidebar glass-panel">
             <div class="sidebar-header">
+                <span class="sidebar-logo">🧠</span>
                 <h2>Knowledge Base</h2>
             </div>
-            
-            <div class="document-section">
+
+            <!-- Upload -->
+            <div class="sidebar-section">
                 <h3>Documents</h3>
-                <label for="file-upload" class="upload-btn">
-                    <span>+ Upload Document</span>
+                <label for="file-upload" class="upload-btn" id="upload-label">
+                    ⬆ Upload Document
                 </label>
-                <input type="file" id="file-upload" class="hidden" accept=".pdf,.txt,.docx" onchange="uploadDocument(event)">
-                <div id="upload-status" class="status-msg"></div>
+                <input type="file" id="file-upload" class="hidden"
+                       accept=".pdf,.txt,.docx,.pptx,.doc,.ppt"
+                       onchange="uploadDocument(event)">
+                <p id="upload-status" class="status-msg" role="status"></p>
             </div>
 
-            <div class="conversations-section">
+            <!-- Conversations -->
+            <div class="sidebar-section conversations-section">
                 <div class="section-header">
                     <h3>Conversations</h3>
-                    <button class="icon-btn" onclick="createNewConversation()" title="New Conversation">＋</button>
+                    <button class="icon-btn" id="new-conv-btn"
+                            onclick="createNewConversation()" title="New conversation">＋</button>
                 </div>
-                <ul id="conversation-list">
-                    <!-- Conversations will be injected here -->
-                </ul>
+                <ul id="conversation-list" role="list"></ul>
             </div>
-            
+
+            <!-- Footer -->
             <div class="sidebar-footer">
-                <div class="user-info" id="user-display">user@example.com</div>
+                <span class="user-info" id="user-display">…</span>
                 <button class="logout-btn" onclick="logout()">Logout</button>
             </div>
         </aside>
@@ -71,26 +83,36 @@
         <!-- Chat Area -->
         <main class="chat-area">
             <header class="chat-header glass-panel">
-                <h2 id="current-chat-title">New Conversation</h2>
+                <h2 id="current-chat-title">Select or create a conversation</h2>
             </header>
-            
-            <div class="chat-messages" id="chat-messages">
-                <div class="message system-msg">
-                    <div class="avatar">AI</div>
-                    <div class="bubble">Hello! I am your Enterprise AI Knowledge Assistant. Upload a document or ask a question to get started.</div>
+
+            <div class="chat-messages" id="chat-messages" role="log" aria-live="polite">
+                <div class="empty-state">
+                    <div class="empty-icon">💬</div>
+                    <p>Start a new conversation or select one from the sidebar.<br>Upload a document first to get AI-powered answers!</p>
                 </div>
-                <!-- Dynamic messages injected here -->
             </div>
-            
+
             <div class="chat-input-container glass-panel">
                 <form id="chat-form" onsubmit="sendMessage(event)">
-                    <textarea id="chat-input" placeholder="Ask about your documents..." rows="1" oninput="autoResize(this)" onkeydown="handleEnter(event)"></textarea>
-                    <button type="submit" class="send-btn" id="send-btn" disabled>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+                    <textarea
+                        id="chat-input"
+                        placeholder="Ask anything about your documents…"
+                        rows="1"
+                        oninput="autoResize(this)"
+                        onkeydown="handleEnter(event)"
+                        aria-label="Message input"
+                    ></textarea>
+                    <button type="submit" class="send-btn" id="send-btn" disabled aria-label="Send message">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                            <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>
+                        </svg>
                     </button>
                 </form>
+                <p class="input-hint">Press Enter to send · Shift+Enter for new line</p>
             </div>
         </main>
+
     </div>
 
     <script src="/static/app.js"></script>

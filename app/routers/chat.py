@@ -21,7 +21,7 @@ def get_chat_service(db: AsyncSession = Depends(get_db)) -> ChatService:
     return ChatService(db)
 
 
-@router.post("/conversations", response_model=ConversationSchema)
+@router.post("/conversations", response_model=ConversationListSchema)
 async def create_conversation(
     current_user: User = Depends(get_current_user),
     chat_service: ChatService = Depends(get_chat_service)

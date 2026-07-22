@@ -44,9 +44,10 @@ class Settings(BaseSettings):
 
     # ── Groq ──────────────────────────────────────────────────────────
     groq_api_key: str = ""  # Empty = use mock LLM
-    groq_model: str = "gpt-4o-mini"
+    groq_model: str = "llama3-8b-8192"
     groq_embedding_model: str = "BAAI/bge-small-en-v1.5"
     embedding_dimension: int = 384
+    use_local_embeddings: bool = False
 
     # ── RAG Pipeline ────────────────────────────────────────────────────
     chunk_size: int = 512

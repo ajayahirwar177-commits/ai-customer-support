@@ -5,12 +5,13 @@ Chat service for managing conversations and integrating with the RAG pipeline.
 import json
 import uuid
 from typing import List, AsyncGenerator
+from datetime import datetime, timezone
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from langchain_core.messages import HumanMessage, AIMessage
+from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
 
 from app.models.conversation import Conversation, Message
 from app.services.rag import RagPipeline
@@ -98,13 +99,10 @@ class ChatService:
         # 4. Stream response and build full answer
         full_answer = ""
         citations = []
-        
-        # Instead of just streaming tokens, we also want citations. 
-        # LangGraph astream_events provides a way to get both.
-        # But we can also run run() to get everything at once if streaming is too complex,
-        # however, streaming is a requirement. 
-        # We'll use the graph's astream_events to stream tokens and capture citations.
-        
+
+        # Instead of astream_events which can be buggy with some LLM providers,
+        # we manually run retrieval, yield citations, and then stream the LLM directly.
+
         state_input = {
             "question": content,
             "user_id": str(user_id),
@@ -113,24 +111,49 @@ class ChatService:
             "citations": [],
             "answer": ""
         }
-        
+
         try:
-            async for event in self.rag_pipeline.graph.astream_events(state_input, version="v2"):
-                kind = event["event"]
-                name = event["name"]
-                
-                if kind == "on_chat_model_stream":
-                    chunk = event["data"]["chunk"]
+            # 1. Run retrieve node
+            retrieval_output = await self.rag_pipeline.retrieve_node(state_input)
+            citations = retrieval_output.get("citations", [])
+            context_docs = retrieval_output.get("context_docs", [])
+
+            # Yield citations immediately
+            yield f"data: {json.dumps({'type': 'citations', 'citations': citations})}\n\n"
+
+            # 2. Prepare context text
+            context_text = ""
+            for i, doc in enumerate(context_docs):
+                context_text += f"\n--- Document {i+1} ({doc['filename']}) ---\n{doc['content']}\n"
+
+            system_prompt = """You are a helpful Enterprise AI Knowledge Assistant.
+Answer the user's question using ONLY the provided context documents.
+If the answer is not in the context, say "I don't know based on the provided documents."
+When you use information from the documents, you can implicitly refer to them, but you don't need to manually write [1] citations unless instructed.
+The system will automatically attach the reference sources based on the retrieved context.
+
+Context:
+{context}
+"""
+
+            messages = [
+                SystemMessage(content=system_prompt.format(context=context_text)),
+                *chat_history,
+                HumanMessage(content=content)
+            ]
+            
+            # 3. Stream from LLM directly
+            if self.rag_pipeline.llm:
+                async for chunk in self.rag_pipeline.llm.astream(messages):
                     if hasattr(chunk, "content") and chunk.content:
                         token = chunk.content
                         full_answer += token
-                        # Yield standard SSE data
                         yield f"data: {json.dumps({'type': 'token', 'content': token})}\n\n"
-                        
-                elif kind == "on_node_end" and name == "retrieve":
-                    # Capture citations from state
-                    citations = event["data"]["output"].get("citations", [])
-                    yield f"data: {json.dumps({'type': 'citations', 'citations': citations})}\n\n"
+            else:
+                # Fallback for mock
+                token = "This is a mock answer."
+                full_answer += token
+                yield f"data: {json.dumps({'type': 'token', 'content': token})}\n\n"
                     
             # 5. Save AI message to DB
             ai_msg = Message(
@@ -142,7 +165,7 @@ class ChatService:
             self.db.add(ai_msg)
             
             # Update conversation timestamp
-            conversation.updated_at = ai_msg.created_at
+            conversation.updated_at = datetime.now(timezone.utc)
             
             await self.db.commit()
             
